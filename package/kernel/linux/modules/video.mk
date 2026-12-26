@@ -294,7 +294,9 @@ define KernelPackage/cec-core
   SUBMENU:=$(VIDEO_MENU)
   TITLE:=CEC framework
   HIDDEN:=1
-  KCONFIG:=CONFIG_CEC_CORE
+  KCONFIG:= \
+	CONFIG_CEC_CORE \
+	CONFIG_CEC_NOTIFIER=y
   FILES:=$(LINUX_DIR)/drivers/media/cec/core/cec.ko
   AUTOLOAD:=$(call AutoProbe,cec)
 endef
@@ -750,6 +752,22 @@ define KernelPackage/drm-dw-hdmi-ahb-audio/description
 endef
 
 $(eval $(call KernelPackage,drm-dw-hdmi-ahb-audio))
+
+define KernelPackage/drm-dw-hdmi-cec
+  SUBMENU:=$(VIDEO_MENU)
+  TITLE:=Synopsis Designware CEC interface
+  DEPENDS:=+kmod-cec-core +kmod-drm-dw-hdmi +kmod-sound-core
+  KCONFIG:=CONFIG_DRM_DW_HDMI_CEC
+  FILES:=$(LINUX_DIR)/drivers/gpu/drm/bridge/synopsys/dw-hdmi-cec.ko
+  AUTOLOAD:=$(call AutoProbe,dw-hdmi-cec)
+endef
+
+define KernelPackage/drm-dw-hdmi-cec/description
+  Support the CEC interface which is part of the Synopsys
+  Designware HDMI block.
+endef
+
+$(eval $(call KernelPackage,drm-dw-hdmi-cec))
 
 define KernelPackage/drm-dw-mipi-dsi
   SUBMENU:=$(VIDEO_MENU)
