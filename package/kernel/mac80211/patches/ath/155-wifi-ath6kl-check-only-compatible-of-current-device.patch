@@ -1,0 +1,72 @@
+From f6bec4ee78484ab6a31f105a4ba4b4fe51fe6d16 Mon Sep 17 00:00:00 2001
+From: Tomasz Maciej Nowak <tmn505@gmail.com>
+Date: Thu, 24 Dec 2026 02:42:14 +0100
+Subject: [PATCH] wifi: ath6kl: check only compatible of current device
+
+Currently search for compatible node iterates over all nodes and always
+selects the first encoutered one. Point to node of our current device,
+so it'll check the node of device we're initialising and drop iteration,
+since we'll check only single node.
+
+Fixes: 92ecbff48e39 ("ath6kl: query device tree for firmware board-id")
+Signed-off-by: Tomasz Maciej Nowak <tmn505@gmail.com>
+---
+ drivers/net/wireless/ath/ath6kl/init.c | 41 +++++++++++++-------------
+ 1 file changed, 21 insertions(+), 20 deletions(-)
+
+--- a/drivers/net/wireless/ath/ath6kl/init.c
++++ b/drivers/net/wireless/ath/ath6kl/init.c
+@@ -730,32 +730,33 @@ static int ath6kl_get_fw(struct ath6kl *
+ static bool check_device_tree(struct ath6kl *ar)
+ {
+ 	static const char *board_id_prop = "atheros,board-id";
+-	struct device_node *node;
++	struct device_node *node = ar->dev->of_node;
+ 	char board_filename[64];
+ 	const char *board_id;
+ 	int ret;
+ 
+-	for_each_compatible_node(node, NULL, "atheros,ath6kl") {
+-		board_id = of_get_property(node, board_id_prop, NULL);
+-		if (board_id == NULL) {
+-			ath6kl_warn("No \"%s\" property on %pOFn node.\n",
+-				    board_id_prop, node);
+-			continue;
+-		}
+-		snprintf(board_filename, sizeof(board_filename),
+-			 "%s/bdata.%s.bin", ar->hw.fw.dir, board_id);
++	if (!of_device_is_compatible(node, "atheros,ath6kl"))
++		return false;
+ 
+-		ret = ath6kl_get_fw(ar, board_filename, &ar->fw_board,
+-				    &ar->fw_board_len);
+-		if (ret) {
+-			ath6kl_err("Failed to get DT board file %s: %d\n",
+-				   board_filename, ret);
+-			continue;
+-		}
+-		of_node_put(node);
+-		return true;
++	board_id = of_get_property(node, board_id_prop, NULL);
++	if (board_id == NULL) {
++		ath6kl_warn("No \"%s\" property on %pOFn node.\n",
++			    board_id_prop, node);
++		return false;
+ 	}
+-	return false;
++
++	snprintf(board_filename, sizeof(board_filename),
++		 "%s/bdata.%s.bin", ar->hw.fw.dir, board_id);
++
++	ret = ath6kl_get_fw(ar, board_filename, &ar->fw_board,
++			    &ar->fw_board_len);
++	if (ret) {
++		ath6kl_err("Failed to get DT board file %s: %d\n",
++			   board_filename, ret);
++		return false;
++	}
++
++	return true;
+ }
+ #else
+ static bool check_device_tree(struct ath6kl *ar)
