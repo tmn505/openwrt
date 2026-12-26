@@ -12,8 +12,8 @@ define Build/imx-combined-image
 
 	$(foreach dts,$(DEVICE_DTS), \
 		$(CP) \
-			$(DTS_DIR)/$(dts).dtb \
-			$@.boot/;
+			$(KDIR)/image-$(dts).dtb \
+			$@.boot/$(dts).dtb;
 	)
 
 	mkimage -A arm -O linux -T script -C none -a 0 -e 0 \
@@ -45,7 +45,7 @@ define Build/imx-sdcard
 	fi
 
 	$(Build/imx-combined-image)
-	dd if=$(STAGING_DIR_IMAGE)/$(UBOOT)-SPL of=$@ bs=1024 seek=1 conv=notrunc
+	$(if $(UBOOT_PATH), dd if=$(UBOOT_PATH) of=$@ bs=1024 seek=1 conv=notrunc)
 
 	$(Build/imx-combined-image-clean)
 endef

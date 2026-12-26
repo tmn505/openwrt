@@ -1,0 +1,10 @@
+bootargs=console=ttymxc0,115200n8
+bootcmd=ext2load mmc ${mmcdev}:1 ${loadaddr} boot.scr; source ${loadaddr}; fastboot
+bootdelay=2
+fdt_addr=0x18000000
+fdt_high=0xffffffff
+initrd_addr=0x19000000
+initrd_high=0xffffffff
+loadaddr=0x12000000
+mmcdev=0
+splashpos=m,m

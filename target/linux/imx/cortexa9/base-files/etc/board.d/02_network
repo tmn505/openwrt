@@ -9,6 +9,9 @@ board=$(board_name)
 board_config_update
 
 case "$board" in
+airtame,at-dg1)
+	ucidef_set_interface_lan 'usb0'
+	;;
 gw,imx6dl-gw51xx|\
 gw,imx6dl-gw52xx|\
 gw,imx6dl-gw5904|\

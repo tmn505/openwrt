@@ -6,6 +6,7 @@ move_config() {
 	local board=$(board_name)
 
 	case "$board" in
+	airtame,at-dg1|\
 	toradex,apalis_imx6q-eval|\
 	toradex,apalis_imx6q-ixora|\
 	toradex,apalis_imx6q-ixora-v1.1)

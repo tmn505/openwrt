@@ -6,7 +6,7 @@ include $(TOPDIR)/rules.mk
 
 BOARD:=imx
 BOARDNAME:=NXP i.MX
-FEATURES:=fpu gpio pcie rtc usb usbgadget squashfs targz nand ubifs boot-part rootfs-part
+FEATURES:=fpu gpio pcie rtc usb usbgadget squashfs targz nand ubifs boot-part rootfs-part legacy-sdcard
 SUBTARGETS:=cortexa7 cortexa9 cortexa53
 
 KERNEL_PATCHVER:=6.18

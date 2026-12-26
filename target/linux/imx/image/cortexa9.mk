@@ -80,6 +80,10 @@ define Build/ventana-img
 	$(Build/imx-combined-image-clean)
 endef
 
+define Build/airtame-install-env
+	mkenvimage -r -p 0x00 -s 0x100000 env-$(DEVICE_NAME) | dd of=$@ bs=16M seek=1 conv=notrunc
+endef
+
 define Device/Default
   PROFILES := Default
   FILESYSTEMS := squashfs ext4
@@ -91,6 +95,24 @@ define Device/Default
   DTS_DIR := $(DTS_DIR)/nxp/imx
   IMAGES :=
 endef
+
+define Device/airtame_at-dg1
+  DEVICE_VENDOR := Airtame
+  DEVICE_MODEL := AT-DG1
+  DEVICE_DTS_DIR := ../dts
+  DEVICE_DTS := imx6dl-at-dg1
+  DEVICE_PACKAGES := ath6k-ar6003-firmware audio-support kmod-ath6kl-sdio kmod-drm-display-connector \
+	kmod-drm-imx kmod-drm-imx-hdmi kmod-drm-dw-hdmi-cec kmod-gpio-button-hotplug kmod-leds-gpio \
+	kmod-sound-soc-imx kmod-usb-hid kmod-video-coda kmod-video-core usbgadget-ncm wpad-basic
+  KERNEL := kernel-bin
+  KERNEL_SUFFIX := -zImage
+  FILESYSTEMS := squashfs
+  IMAGES := combined.bin
+  IMAGE/combined.bin := append-rootfs | pad-extra 128k | imx-sdcard | airtame-install-env | libdeflate-gzip | append-metadata
+  UBOOT := at-dg1
+  UBOOT_PATH := bin/$$(UBOOT)-SPL
+endef
+TARGET_DEVICES += airtame_at-dg1
 
 define Device/gateworks_ventana
   DEVICE_VENDOR := Gateworks
@@ -160,6 +182,7 @@ define Device/solidrun_cubox-i
 	imx6dl-hummingboard
   DEVICE_PACKAGES := kmod-drm-imx kmod-drm-imx-hdmi kmod-usb-hid
   UBOOT := mx6cuboxi
+  UBOOT_PATH := $(STAGING_DIR_IMAGE)/$$(UBOOT)-SPL
   KERNEL := kernel-bin
   KERNEL_SUFFIX := -zImage
   FILESYSTEMS := squashfs

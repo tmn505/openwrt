@@ -8,6 +8,7 @@ RAMFS_COPY_BIN='blkid jffs2reset'
 
 enable_image_metadata_check() {
 	case "$(board_name)" in
+	airtame,at-dg1|\
 	toradex,apalis_imx6q-eval|\
 	toradex,apalis_imx6q-ixora|\
 	toradex,apalis_imx6q-ixora-v1.1)
@@ -21,6 +22,10 @@ platform_check_image() {
 	local board=$(board_name)
 
 	case "$board" in
+	airtame,at-dg1)
+		legacy_sdcard_check_image "$1"
+		return "$?"
+		;;
 	gw,imx6dl-gw51xx|\
 	gw,imx6dl-gw52xx|\
 	gw,imx6dl-gw53xx|\
@@ -64,6 +69,9 @@ platform_do_upgrade() {
 	local board=$(board_name)
 
 	case "$board" in
+	airtame,at-dg1)
+		legacy_sdcard_do_upgrade "$1"
+		;;
 	gw,imx6dl-gw51xx|\
 	gw,imx6dl-gw52xx|\
 	gw,imx6dl-gw53xx|\
@@ -103,6 +111,9 @@ platform_copy_config() {
 	local board=$(board_name)
 
 	case "$board" in
+	airtame,at-dg1)
+		legacy_sdcard_copy_config
+		;;
 	toradex,apalis_imx6q-eval|\
 	toradex,apalis_imx6q-ixora|\
 	toradex,apalis_imx6q-ixora-v1.1)

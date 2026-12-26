@@ -1,0 +1,21 @@
+. /lib/functions.sh
+
+[ ! -e /etc/config/usbgadget ] && exit 0
+
+config_load usbgadget
+config_get preset udc UDC
+
+[ -n "$udc" ] && exit 0
+
+udc="$(cat /sys/firmware/devicetree/base/aliases/udc)"
+[ -z "$udc" ] && exit 0
+
+[ ! -e /sys/class/udc/* ] && exit 0
+
+for lnk in /sys/class/udc/*; do
+	path="$(readlink "$lnk"/device/of_node | sed -e 's,.*/firmware/devicetree/base,,')"
+	[ "$path" = "$udc" ] && udc_lnk="${lnk##*/}"
+done
+
+uci set usbgadget.@preset[0].UDC="$udc_lnk"
+uci commit usbgadget

@@ -1,0 +1,6 @@
+setenv mmcpart 2
+part uuid mmc ${mmcdev}:${mmcpart} ptuuid
+setenv bootargs "console=ttymxc0,115200n8 root=PARTUUID=${ptuuid} rw rootwait"
+ext2load mmc ${mmcdev}:1 ${loadaddr} uImage
+ext2load mmc ${mmcdev}:1 ${fdt_addr} imx6dl-at-dg1.dtb
+bootz ${loadaddr} - ${fdt_addr}

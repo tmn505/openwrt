@@ -1,0 +1,38 @@
+#!/bin/sh
+# bdata.bin is expectd to never be present
+
+. /lib/functions/caldata.sh
+
+ar6003_patch_mac() {
+	local mac=$1
+	local target=$2
+
+	caldata_patch_data "${mac//:/}" 0x16 0x4 "$target"
+}
+
+board=$(board_name)
+
+case "$DEVPATH" in
+'/devices/platform/soc/2100000.bus/2194000.mmc/mmc_host/mmc1/mmc1:0001/mmc1:0001:1/firmware/ath6k!AR6003!hw2.1.1!bdata.bin')
+	case $board in
+	airtame,at-dg1)
+		bdata='/lib/firmware/ath6k/AR6003/hw2.1.1/bdata.AT-DG1-2G.bin'
+		[ -e "$bdata" ] && exit 0
+		cp /lib/firmware/ath6k/AR6003/hw2.1.1/bdata.AT-DG1.bin "$bdata"
+		mac_2g="$(macaddr_add $(get_mac_binary '/sys/bus/nvmem/devices/imx-ocotp0/cells/mac-addr@88,0' 0x0) 1)"
+		ar6003_patch_mac "$mac_2g" "$bdata"
+		;;
+	esac
+	;;
+'/devices/platform/soc/2100000.bus/2190000.mmc/mmc_host/mmc0/mmc0:0001/mmc0:0001:1/firmware/ath6k!AR6003!hw2.1.1!bdata.bin')
+	case $board in
+	airtame,at-dg1)
+		bdata='/lib/firmware/ath6k/AR6003/hw2.1.1/bdata.AT-DG1-5G.bin'
+		[ -e "$bdata" ] && exit 0
+		cp /lib/firmware/ath6k/AR6003/hw2.1.1/bdata.AT-DG1.bin "$bdata"
+		mac_5g="$(get_mac_binary '/sys/bus/nvmem/devices/imx-ocotp0/cells/mac-addr@88,0' 0x0)"
+		ar6003_patch_mac "$mac_5g" "$bdata"
+		;;
+	esac
+	;;
+esac
