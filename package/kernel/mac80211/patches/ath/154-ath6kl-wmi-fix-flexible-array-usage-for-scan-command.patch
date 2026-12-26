@@ -1,0 +1,58 @@
+From 8bcaa053b82f5152727a9488b869ac60f60e0208 Mon Sep 17 00:00:00 2001
+From: Arturo Buzarra <arturo.buzarra@digi.com>
+Date: Thu, 20 Nov 2025 13:38:43 +0100
+Subject: [PATCH 5/5] ath6kl: wmi: fix flexible-array usage for scan command
+ channel list
+
+Commits 324edddf2505a240a9226735dbbf3d5dc2b4a24d ("ath6kl: wmi: Replace
+one-element array with flexible-array member in struct wmi_begin_scan_cmd") and
+56f1257fdcc08778a76f03cbe97d602268fdfc51 ("ath6kl: wmi: Replace one-element
+array with flexible-array member in struct wmi_start_scan_cmd") converted the
+ch_list[1] member into a flexible-array and switched the buffer size
+calculation to struct_size().
+
+While this is correct, it changes the minimum size of the WMI scan command when
+num_ch == 0, the old code always reserved space for at least one __le16 entry,
+but the new code allocates no space for ch_list if num_ch is zero.
+
+We have observed that using a zero-size channel list for full scans
+(num_ch == 0) causes the firmware to misbehave: scan commands never complete,
+wpa_supplicant hits scan timeouts, and dual band scanning becomes unusable.
+
+Restore the original layout by always allocating space for at least one channel
+entry, even when num_ch == 0, while keeping num_ch itself unchanged.
+This preserves the format expected by the code and fixes the scan timeouts.
+
+Signed-off-by: Arturo Buzarra <arturo.buzarra@digi.com>
+---
+ drivers/net/wireless/ath/ath6kl/wmi.c | 12 ++++++++++--
+ 1 file changed, 10 insertions(+), 2 deletions(-)
+
+--- a/drivers/net/wireless/ath/ath6kl/wmi.c
++++ b/drivers/net/wireless/ath/ath6kl/wmi.c
+@@ -2072,7 +2072,11 @@ static int ath6kl_wmi_startscan_cmd(stru
+ 	if (num_chan > WMI_MAX_CHANNELS)
+ 		return -EINVAL;
+ 
+-	skb = ath6kl_wmi_get_new_buf(struct_size(sc, ch_list, num_chan));
++	/* Reserve at least one channel entry: num_chan == 0 with a
++	 * zero-sized ch_list breaks older AR6233 devices with scan timeouts.
++	 * This matches the previous ch_list[1] minimum size.
++	 */
++	skb = ath6kl_wmi_get_new_buf(struct_size(sc, ch_list, num_chan ? num_chan : 1));
+ 	if (!skb)
+ 		return -ENOMEM;
+ 
+@@ -2128,7 +2132,11 @@ int ath6kl_wmi_beginscan_cmd(struct wmi
+ 	if (num_chan > WMI_MAX_CHANNELS)
+ 		return -EINVAL;
+ 
+-	skb = ath6kl_wmi_get_new_buf(struct_size(sc, ch_list, num_chan));
++	/* Reserve at least one channel entry: num_chan == 0 with a
++	 * zero-sized ch_list breaks older AR6233 devices with scan timeouts.
++	 * This matches the previous ch_list[1] minimum size.
++	 */
++	skb = ath6kl_wmi_get_new_buf(struct_size(sc, ch_list, num_chan ? num_chan : 1));
+ 	if (!skb)
+ 		return -ENOMEM;
+ 

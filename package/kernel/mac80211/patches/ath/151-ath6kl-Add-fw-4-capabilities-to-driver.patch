@@ -1,0 +1,63 @@
+From 90a791c3dbdb3193f4601a6ad12e193542b6dc0b Mon Sep 17 00:00:00 2001
+From: Nick Stevens <nick.stevens@etherios.com>
+Date: Fri, 16 Jan 2015 13:24:20 -0600
+Subject: [PATCH 2/5] ath6kl: Add fw-4 capabilities to driver
+
+Firmware API version 4 of the ath6kl device added 3 new firmware
+capability bits:
+  - Support for hardware MAC ACL's
+  - Support for immediate regdomain changes
+  - A modified connect event response with IEs larger than 255 bytes
+
+This patch adds only support for detecting the firmware capabilities and
+adding them to the capabilities mask. No functional support is yet
+provided.
+
+Signed-off-by: Nick Stevens <nick.stevens@etherios.com>
+Signed-off-by: Arturo Buzarra <arturo.buzarra@digi.com>
+---
+ drivers/net/wireless/ath/ath6kl/core.h | 20 ++++++++++++++++++++
+ drivers/net/wireless/ath/ath6kl/init.c |  3 +++
+ 2 files changed, 23 insertions(+)
+
+--- a/drivers/net/wireless/ath/ath6kl/core.h
++++ b/drivers/net/wireless/ath/ath6kl/core.h
+@@ -137,6 +137,26 @@ enum ath6kl_fw_capability {
+ 	 */
+ 	ATH6KL_FW_CAPABILITY_HEART_BEAT_POLL,
+ 
++	/*
++	 * Firmware supports mac address based ACL with
++	 * allow/deny list
++	 */
++	ATH6KL_FW_CAPABILITY_MAC_ACL,
++
++	/*
++	 * Firmware with capability regdomain-v2 can support
++	 * set regdomain immediately. The firmware without this
++	 * capability need start scan for new regdomain take effect
++	 */
++	ATH6KL_FW_CAPABILITY_REGDOMAIN_V2,
++
++	/*
++	 * Firmware capable to send more than 255 byte in IE
++	 * (assoc req ie, assoc resp ie, beacon ie) present in
++	 * connect event.
++	 */
++	ATH6KL_FW_CAPABILITY_LARGE_CONNECT_IE,
++
+ 	/* WMI_SET_TX_SELECT_RATES_CMDID uses 64 bit size rate table */
+ 	ATH6KL_FW_CAPABILITY_64BIT_RATES,
+ 
+--- a/drivers/net/wireless/ath/ath6kl/init.c
++++ b/drivers/net/wireless/ath/ath6kl/init.c
+@@ -1744,6 +1744,9 @@ static const struct fw_capa_str_map {
+ 	{ ATH6KL_FW_CAPABILITY_REGDOMAIN, "regdomain" },
+ 	{ ATH6KL_FW_CAPABILITY_SCHED_SCAN_V2, "sched-scan-v2" },
+ 	{ ATH6KL_FW_CAPABILITY_HEART_BEAT_POLL, "hb-poll" },
++	{ ATH6KL_FW_CAPABILITY_MAC_ACL, "mac-acl" },
++	{ ATH6KL_FW_CAPABILITY_REGDOMAIN_V2, "regdomain-v2" },
++	{ ATH6KL_FW_CAPABILITY_LARGE_CONNECT_IE, "large-connect-ie" },
+ 	{ ATH6KL_FW_CAPABILITY_64BIT_RATES, "64bit-rates" },
+ 	{ ATH6KL_FW_CAPABILITY_AP_INACTIVITY_MINS, "ap-inactivity-mins" },
+ 	{ ATH6KL_FW_CAPABILITY_MAP_LP_ENDPOINT, "map-lp-endpoint" },

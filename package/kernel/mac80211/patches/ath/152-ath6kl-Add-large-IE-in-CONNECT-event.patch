@@ -1,0 +1,374 @@
+From aea3cb931ba0921ec9b520753f93ef9ba842a357 Mon Sep 17 00:00:00 2001
+From: Nick Stevens <nick.stevens@etherios.com>
+Date: Fri, 16 Jan 2015 14:08:36 -0600
+Subject: [PATCH 3/5] ath6kl: Add large IE in CONNECT event
+
+Firmware API version 4 supports an upgrade of the size of IEs that can
+be transmitted in a CONNECT event response from 255 bytes to 65535
+bytes. However, the new size is NOT opt-in, meaning that the previous
+driver that didn't recognize the longer 16-bit length fields would
+improperly process the IEs and cause things like WPA handshakes to fail.
+
+This patch adds support for the large IE capability while maintaining
+backwards compatability with the "normal" size IEs.
+
+Signed-off-by: Nick Stevens <nick.stevens@etherios.com>
+Signed-off-by: Arturo Buzarra <arturo.buzarra@digi.com>
+---
+ drivers/net/wireless/ath/ath6kl/cfg80211.c |   4 +-
+ drivers/net/wireless/ath/ath6kl/cfg80211.h |   4 +-
+ drivers/net/wireless/ath/ath6kl/core.h     |   4 +-
+ drivers/net/wireless/ath/ath6kl/main.c     |   4 +-
+ drivers/net/wireless/ath/ath6kl/wmi.c      | 131 +++++++++++++--------
+ drivers/net/wireless/ath/ath6kl/wmi.h      |  58 +++++----
+ 6 files changed, 124 insertions(+), 81 deletions(-)
+
+--- a/drivers/net/wireless/ath/ath6kl/cfg80211.c
++++ b/drivers/net/wireless/ath/ath6kl/cfg80211.c
+@@ -753,8 +753,8 @@ void ath6kl_cfg80211_connect_event(struc
+ 				   u8 *bssid, u16 listen_intvl,
+ 				   u16 beacon_intvl,
+ 				   enum network_type nw_type,
+-				   u8 beacon_ie_len, u8 assoc_req_len,
+-				   u8 assoc_resp_len, u8 *assoc_info)
++				   u16 beacon_ie_len, u16 assoc_req_len,
++				   u16 assoc_resp_len, u8 *assoc_info)
+ {
+ 	struct ieee80211_channel *chan;
+ 	struct ath6kl *ar = vif->ar;
+--- a/drivers/net/wireless/ath/ath6kl/cfg80211.h
++++ b/drivers/net/wireless/ath/ath6kl/cfg80211.h
+@@ -35,8 +35,8 @@ void ath6kl_cfg80211_connect_event(struc
+ 				   u8 *bssid, u16 listen_intvl,
+ 				   u16 beacon_intvl,
+ 				   enum network_type nw_type,
+-				   u8 beacon_ie_len, u8 assoc_req_len,
+-				   u8 assoc_resp_len, u8 *assoc_info);
++				   u16 beacon_ie_len, u16 assoc_req_len,
++				   u16 assoc_resp_len, u8 *assoc_info);
+ 
+ void ath6kl_cfg80211_disconnect_event(struct ath6kl_vif *vif, u8 reason,
+ 				      u8 *bssid, u8 assoc_resp_len,
+--- a/drivers/net/wireless/ath/ath6kl/core.h
++++ b/drivers/net/wireless/ath/ath6kl/core.h
+@@ -1010,8 +1010,8 @@ int ath6kl_control_tx(void *devt, struct
+ void ath6kl_connect_event(struct ath6kl_vif *vif, u16 channel,
+ 			  u8 *bssid, u16 listen_int,
+ 			  u16 beacon_int, enum network_type net_type,
+-			  u8 beacon_ie_len, u8 assoc_req_len,
+-			  u8 assoc_resp_len, u8 *assoc_info);
++			  u16 beacon_ie_len, u16 assoc_req_len,
++			  u16 assoc_resp_len, u8 *assoc_info);
+ void ath6kl_connect_ap_mode_bss(struct ath6kl_vif *vif, u16 channel);
+ void ath6kl_connect_ap_mode_sta(struct ath6kl_vif *vif, u16 aid, u8 *mac_addr,
+ 				u8 keymgmt, u8 ucipher, u8 auth,
+--- a/drivers/net/wireless/ath/ath6kl/main.c
++++ b/drivers/net/wireless/ath/ath6kl/main.c
+@@ -666,8 +666,8 @@ static void ath6kl_check_ch_switch(struc
+ 
+ void ath6kl_connect_event(struct ath6kl_vif *vif, u16 channel, u8 *bssid,
+ 			  u16 listen_int, u16 beacon_int,
+-			  enum network_type net_type, u8 beacon_ie_len,
+-			  u8 assoc_req_len, u8 assoc_resp_len,
++			  enum network_type net_type, u16 beacon_ie_len,
++			  u16 assoc_req_len, u16 assoc_resp_len,
+ 			  u8 *assoc_info)
+ {
+ 	struct ath6kl *ar = vif->ar;
+--- a/drivers/net/wireless/ath/ath6kl/wmi.c
++++ b/drivers/net/wireless/ath/ath6kl/wmi.c
+@@ -894,59 +894,48 @@ int ath6kl_wmi_set_roam_mode_cmd(struct
+ 				   NO_SYNC_WMIFLAG);
+ }
+ 
+-static int ath6kl_wmi_connect_event_rx(struct wmi *wmi, u8 *datap, int len,
+-				       struct ath6kl_vif *vif)
++static int ath6kl_wmi_connect_event(struct wmi *wmi, u8 *datap,
++				    struct ath6kl_vif *vif, u16 beacon_ie_len, u16 assoc_req_len,
++				    u16 assoc_resp_len, u8 *assoc_info)
+ {
+-	struct wmi_connect_event *ev;
++	union wmi_connect_event_common *u;
+ 	u8 *pie, *peie;
+ 	u32 nw_type;
+ 	u8 aid;
+ 
+-	if (len < sizeof(struct wmi_connect_event))
+-		return -EINVAL;
+-
+-	ev = (struct wmi_connect_event *) datap;
+-
+-	if (len < sizeof(*ev) + ev->beacon_ie_len +
+-	    ev->assoc_req_len + ev->assoc_resp_len) {
+-		ath6kl_dbg(ATH6KL_DBG_WMI,
+-			   "connect event: IE lengths %u+%u+%u exceed buffer %d\n",
+-			   ev->beacon_ie_len, ev->assoc_req_len,
+-			   ev->assoc_resp_len, len);
+-		return -EINVAL;
+-	}
++	u = (union wmi_connect_event_common *) datap;
+ 	if (vif->nw_type == AP_NETWORK) {
+ 		/* AP mode start/STA connected event */
+ 		struct net_device *dev = vif->ndev;
+-		if (memcmp(dev->dev_addr, ev->u.ap_bss.bssid, ETH_ALEN) == 0) {
++		if (memcmp(dev->dev_addr, u->ap_bss.bssid, ETH_ALEN) == 0) {
+ 			ath6kl_dbg(ATH6KL_DBG_WMI,
+ 				   "%s: freq %d bssid %pM (AP started)\n",
+-				   __func__, le16_to_cpu(ev->u.ap_bss.ch),
+-				   ev->u.ap_bss.bssid);
++				   __func__, le16_to_cpu(u->ap_bss.ch),
++				   u->ap_bss.bssid);
+ 			ath6kl_connect_ap_mode_bss(
+-				vif, le16_to_cpu(ev->u.ap_bss.ch));
++				vif, le16_to_cpu(u->ap_bss.ch));
+ 		} else {
+ 			if (ath6kl_wmi_vendor_abi(wmi))
+-				aid = ev->u.ap_sta_vendor.aid;
++				aid = u->ap_sta_vendor.aid;
+ 			else
+-				aid = ev->u.ap_sta.aid;
++				aid = u->ap_sta.aid;
+ 
+ 			ath6kl_dbg(ATH6KL_DBG_WMI,
+ 				   "%s: aid %u mac_addr %pM auth=%u keymgmt=%u cipher=%u apsd_info=%u (STA connected)\n",
+ 				   __func__, aid,
+-				   ev->u.ap_sta.mac_addr,
+-				   ev->u.ap_sta.auth,
+-				   ev->u.ap_sta.keymgmt,
+-				   le16_to_cpu(ev->u.ap_sta.cipher),
+-				   ev->u.ap_sta.apsd_info);
++				   u->ap_sta.mac_addr,
++				   u->ap_sta.auth,
++				   u->ap_sta.keymgmt,
++				   le16_to_cpu(u->ap_sta.cipher),
++				   u->ap_sta.apsd_info);
+ 
+ 			ath6kl_connect_ap_mode_sta(
+-				vif, aid, ev->u.ap_sta.mac_addr,
+-				ev->u.ap_sta.keymgmt,
+-				le16_to_cpu(ev->u.ap_sta.cipher),
+-				ev->u.ap_sta.auth, ev->assoc_req_len,
+-				ev->assoc_info + ev->beacon_ie_len,
+-				ev->u.ap_sta.apsd_info);
++				vif, aid, u->ap_sta.mac_addr,
++				u->ap_sta.keymgmt,
++				le16_to_cpu(u->ap_sta.cipher),
++				u->ap_sta.auth, assoc_req_len,
++				assoc_info + beacon_ie_len,
++				u->ap_sta.apsd_info);
+ 		}
+ 		return 0;
+ 	}
+@@ -954,24 +943,23 @@ static int ath6kl_wmi_connect_event_rx(s
+ 	/* STA/IBSS mode connection event */
+ 
+ 	if (ath6kl_wmi_vendor_abi(wmi))
+-		nw_type = le16_to_cpu(ev->u.sta_vendor.nw_type);
++		nw_type = le16_to_cpu(u->sta_vendor.nw_type);
+ 	else
+-		nw_type = le32_to_cpu(ev->u.sta.nw_type);
++		nw_type = le32_to_cpu(u->sta.nw_type);
+ 
+ 	ath6kl_dbg(ATH6KL_DBG_WMI,
+ 		   "wmi event connect freq %d bssid %pM listen_intvl %d beacon_intvl %d type %d\n",
+-		   le16_to_cpu(ev->u.sta.ch), ev->u.sta.bssid,
+-		   le16_to_cpu(ev->u.sta.listen_intvl),
+-		   le16_to_cpu(ev->u.sta.beacon_intvl),
++		   le16_to_cpu(u->sta.ch), u->sta.bssid,
++		   le16_to_cpu(u->sta.listen_intvl),
++		   le16_to_cpu(u->sta.beacon_intvl),
+ 		   nw_type);
+ 
+ 	/* Start of assoc rsp IEs */
+-	pie = ev->assoc_info + ev->beacon_ie_len +
+-	      ev->assoc_req_len + (sizeof(u16) * 3); /* capinfo, status, aid */
++	pie = assoc_info + beacon_ie_len +
++	      assoc_req_len + (sizeof(u16) * 3); /* capinfo, status, aid */
+ 
+ 	/* End of assoc rsp IEs */
+-	peie = ev->assoc_info + ev->beacon_ie_len + ev->assoc_req_len +
+-	    ev->assoc_resp_len;
++	peie = assoc_info + beacon_ie_len + assoc_req_len + assoc_resp_len;
+ 
+ 	while (pie < peie) {
+ 		switch (*pie) {
+@@ -992,17 +980,61 @@ static int ath6kl_wmi_connect_event_rx(s
+ 		pie += pie[1] + 2;
+ 	}
+ 
+-	ath6kl_connect_event(vif, le16_to_cpu(ev->u.sta.ch),
+-			     ev->u.sta.bssid,
+-			     le16_to_cpu(ev->u.sta.listen_intvl),
+-			     le16_to_cpu(ev->u.sta.beacon_intvl),
++	ath6kl_connect_event(vif, le16_to_cpu(u->sta.ch),
++			     u->sta.bssid,
++			     le16_to_cpu(u->sta.listen_intvl),
++			     le16_to_cpu(u->sta.beacon_intvl),
+ 			     nw_type,
+-			     ev->beacon_ie_len, ev->assoc_req_len,
+-			     ev->assoc_resp_len, ev->assoc_info);
++			     beacon_ie_len, assoc_req_len,
++			     assoc_resp_len, assoc_info);
+ 
+ 	return 0;
+ }
+ 
++static int ath6kl_wmi_connect_event_rx_large_ie(struct wmi *wmi, u8 *datap,
++						int len, struct ath6kl_vif *vif)
++{
++	struct wmi_connect_event_large_ie *ev;
++
++	if (len < sizeof(struct wmi_connect_event_large_ie))
++		return -EINVAL;
++
++	ev = (struct wmi_connect_event_large_ie *)datap;
++
++	return ath6kl_wmi_connect_event(wmi, datap, vif, ev->beacon_ie_len,
++					ev->assoc_req_len, ev->assoc_resp_len,
++					ev->assoc_info);
++}
++
++static int ath6kl_wmi_connect_event_rx_normal_ie(struct wmi *wmi, u8 *datap,
++						 int len, struct ath6kl_vif *vif)
++{
++	struct wmi_connect_event *ev;
++
++	if (len < sizeof(struct wmi_connect_event))
++		return -EINVAL;
++
++	ev = (struct wmi_connect_event *)datap;
++
++	return ath6kl_wmi_connect_event(wmi, datap, vif, ev->beacon_ie_len,
++					ev->assoc_req_len, ev->assoc_resp_len,
++					ev->assoc_info);
++}
++
++static int ath6kl_wmi_connect_event_rx(struct wmi *wmi, u8 *datap, int len,
++				       struct ath6kl_vif *vif)
++{
++	int ret;
++
++	if (test_bit(ATH6KL_FW_CAPABILITY_LARGE_CONNECT_IE,
++		     vif->ar->fw_capabilities))
++		ret = ath6kl_wmi_connect_event_rx_large_ie(wmi, datap, len, vif);
++	else
++		ret = ath6kl_wmi_connect_event_rx_normal_ie(wmi, datap, len, vif);
++
++	return ret;
++}
++
+ static struct country_code_to_enum_rd *
+ ath6kl_regd_find_country(u16 countryCode)
+ {
+--- a/drivers/net/wireless/ath/ath6kl/wmi.h
++++ b/drivers/net/wireless/ath/ath6kl/wmi.h
+@@ -1517,56 +1517,66 @@ enum wmi_phy_cap {
+ };
+ 
+ /* Connect Event */
++union wmi_connect_event_common {
++	struct {
++		__le16 ch;
++		u8 bssid[ETH_ALEN];
++		__le16 listen_intvl;
++		__le16 beacon_intvl;
++		__le32 nw_type;
++	} sta;
++	struct {
++		u8 aid;
++		u8 phymode;
++		u8 mac_addr[ETH_ALEN];
++		u8 auth;
++		u8 keymgmt;
++		__le16 cipher;
++		u8 apsd_info;
++		u8 unused[3];
++	} ap_sta;
++	struct {
++		__le16 ch;
++		u8 bssid[ETH_ALEN];
++		u8 unused[8];
++	} ap_bss;
++	struct {
++		__le16 ch;
++		u8 bssid[ETH_ALEN];
++		__le16 listen_intvl;
++		__le16 beacon_intvl;
++		__le16 nw_type;
++		u8 tx_scheduler_enabled;
++		u8 aid;
++	} sta_vendor;
++	struct {
++		u8 phymode;
++		u8 aid;
++		u8 mac_addr[ETH_ALEN];
++		u8 auth;
++		u8 keymgmt;
++		__le16 cipher;
++		u8 apsd_info;
++		u8 unused[3];
++	} ap_sta_vendor;
++} __packed;
++
+ struct wmi_connect_event {
+-	union {
+-		struct {
+-			__le16 ch;
+-			u8 bssid[ETH_ALEN];
+-			__le16 listen_intvl;
+-			__le16 beacon_intvl;
+-			__le32 nw_type;
+-		} sta;
+-		struct {
+-			u8 aid;
+-			u8 phymode;
+-			u8 mac_addr[ETH_ALEN];
+-			u8 auth;
+-			u8 keymgmt;
+-			__le16 cipher;
+-			u8 apsd_info;
+-			u8 unused[3];
+-		} ap_sta;
+-		struct {
+-			__le16 ch;
+-			u8 bssid[ETH_ALEN];
+-			u8 unused[8];
+-		} ap_bss;
+-		struct {
+-			__le16 ch;
+-			u8 bssid[ETH_ALEN];
+-			__le16 listen_intvl;
+-			__le16 beacon_intvl;
+-			__le16 nw_type;
+-			u8 tx_scheduler_enabled;
+-			u8 aid;
+-		} sta_vendor;
+-		struct {
+-			u8 phymode;
+-			u8 aid;
+-			u8 mac_addr[ETH_ALEN];
+-			u8 auth;
+-			u8 keymgmt;
+-			__le16 cipher;
+-			u8 apsd_info;
+-			u8 unused[3];
+-		} ap_sta_vendor;
+-	} u;
++	union wmi_connect_event_common u;
+ 	u8 beacon_ie_len;
+ 	u8 assoc_req_len;
+ 	u8 assoc_resp_len;
+ 	u8 assoc_info[];
+ } __packed;
+ 
++struct wmi_connect_event_large_ie {
++	union wmi_connect_event_common u;
++	u16 beacon_ie_len;
++	u16 assoc_req_len;
++	u16 assoc_resp_len;
++	u8 assoc_info[];
++} __packed;
++
+ /* Disconnect Event */
+ enum wmi_disconnect_reason {
+ 	NO_NETWORK_AVAIL = 0x01,

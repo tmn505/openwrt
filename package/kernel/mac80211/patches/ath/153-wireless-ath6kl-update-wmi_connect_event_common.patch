@@ -1,0 +1,43 @@
+From 7d6f6b9e1aafaf4439d301811f2395472d72806e Mon Sep 17 00:00:00 2001
+From: Francisco Gil <francisco.gilmartinez@digi.com>
+Date: Wed, 28 Jul 2021 12:09:31 +0200
+Subject: [PATCH 4/5] wireless: ath6kl: update wmi_connect_event_common
+
+In hostapd mode the current ath6kl_wmi_connect_event function
+in kernel 5.4 is setting the same AID to all the stations (5) connected
+to the AP, this is causing that the second station connected to the AP
+is the only one accessible from the target although the first station
+is still connected to the AP.
+
+This is caused by a wrong order in the parameters of the
+wmi_connect_event_common struct.
+
+If the parameters are set like the upstream driver the issue is
+reproducible, after the change in the structure, the issue disappear.
+
+This commits reverts the one done in:
+31ba6a088ed1739abe0ac5b305fc9b76bd70b39a
+
+The driver starts diverging from upstream in this part since:
+688e14efd7ad13ff233221b64d16db54dfd1662a
+
+With this commit the driver is set in the same way that it was
+in dey-2.6.
+
+Signed-off-by: Francisco Gil <francisco.gilmartinez@digi.com>
+---
+ drivers/net/wireless/ath/ath6kl/wmi.h | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+--- a/drivers/net/wireless/ath/ath6kl/wmi.h
++++ b/drivers/net/wireless/ath/ath6kl/wmi.h
+@@ -1526,8 +1526,8 @@ union wmi_connect_event_common {
+ 		__le32 nw_type;
+ 	} sta;
+ 	struct {
+-		u8 aid;
+ 		u8 phymode;
++		u8 aid;
+ 		u8 mac_addr[ETH_ALEN];
+ 		u8 auth;
+ 		u8 keymgmt;

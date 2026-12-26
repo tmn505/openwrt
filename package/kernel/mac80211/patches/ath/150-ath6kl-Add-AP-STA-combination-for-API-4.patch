@@ -1,0 +1,52 @@
+From ecd55e293c06c80cd5db0890c0d0cfeb272ef983 Mon Sep 17 00:00:00 2001
+From: Nick Stevens <nick.stevens@etherios.com>
+Date: Fri, 9 Jan 2015 18:16:20 -0600
+Subject: [PATCH 1/5] ath6kl: Add AP+STA combination for API 4
+
+Version 4 of the AR6003 firmware API supports concurrent mode for AP and
+STA. In order for the wiphy driver to recognize and allow it, however,
+an ieee80211_iface_combination needs to be registered. This patch adds
+the combination for AP+STA. It also allows for concurrent STA+STA.
+
+Signed-off-by: Nick Stevens <nick.stevens@etherios.com>
+Signed-off-by: Arturo Buzarra <arturo.buzarra@digi.com>
+---
+ drivers/net/wireless/ath/ath6kl/cfg80211.c | 20 ++++++++++++++++++++
+ 1 file changed, 20 insertions(+)
+
+--- a/drivers/net/wireless/ath/ath6kl/cfg80211.c
++++ b/drivers/net/wireless/ath/ath6kl/cfg80211.c
+@@ -4135,6 +4135,20 @@ static void ath6kl_drop_empty_bands(stru
+ 			wiphy->bands[band] = NULL;
+ }
+ 
++static const struct ieee80211_iface_limit if_limits[] = {
++	{ .max = 2, .types = BIT(NL80211_IFTYPE_STATION) },
++	{ .max = 1, .types = BIT(NL80211_IFTYPE_AP) },
++};
++
++static const struct ieee80211_iface_combination if_comb[] = {
++	{
++		.limits = if_limits,
++		.n_limits = ARRAY_SIZE(if_limits),
++		.max_interfaces = 2,
++		.num_different_channels = 1,
++	},
++};
++
+ int ath6kl_cfg80211_init(struct ath6kl *ar)
+ {
+ 	struct wiphy *wiphy = ar->wiphy;
+@@ -4156,6 +4170,12 @@ int ath6kl_cfg80211_init(struct ath6kl *
+ 					  BIT(NL80211_IFTYPE_P2P_CLIENT);
+ 	}
+ 
++	/* AP+STA mode is only supported in firmware API 4 or greater */
++	if (ar->fw_api >= 4) {
++		wiphy->iface_combinations = if_comb;
++		wiphy->n_iface_combinations = ARRAY_SIZE(if_comb);
++	}
++
+ 	if (IS_ENABLED(CPTCFG_ATH6KL_REGDOMAIN) &&
+ 	    test_bit(ATH6KL_FW_CAPABILITY_REGDOMAIN, ar->fw_capabilities)) {
+ 		wiphy->reg_notifier = ath6kl_cfg80211_reg_notify;
