@@ -1096,6 +1096,23 @@ endef
 
 $(eval $(call KernelPackage,drm-xen-frontend))
 
+
+define KernelPackage/drm-etnaviv
+  SUBMENU:=$(VIDEO_MENU)
+  TITLE:=DRM support for Vivante GPU IP cores
+  DEPENDS:=@TARGET_imx video-support +kmod-drm-kms-helper +kmod-drm-sched +kmod-drm-videomode
+  KCONFIG:=CONFIG_DRM_ETNAVIV CONFIG_DRM_ETNAVIV_THERMAL=y
+  FILES:= $(LINUX_DIR)/drivers/gpu/drm/etnaviv/etnaviv.ko
+  AUTOLOAD:=$(call AutoProbe,etnaviv)
+endef
+
+define KernelPackage/drm-etnaviv/description
+  DRM driver for Vivante GPUs.
+endef
+
+$(eval $(call KernelPackage,drm-etnaviv))
+
+
 #
 # Video Capture
 #
