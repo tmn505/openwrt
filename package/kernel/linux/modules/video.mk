@@ -375,6 +375,26 @@ endef
 $(eval $(call KernelPackage,drm-buddy))
 
 
+define KernelPackage/drm-display-connector
+  SUBMENU:=$(VIDEO_MENU)
+  TITLE:=Display connector support
+  DEPENDS:=video-support +kmod-drm +kmod-drm-kms-helper +kmod-hdmi
+  KCONFIG:=CONFIG_DRM_DISPLAY_CONNECTOR CONFIG_DRM_BRIDGE=y
+  FILES:=$(LINUX_DIR)/drivers/gpu/drm/bridge/display-connector.ko
+  AUTOLOAD:=$(call AutoProbe,display-connector)
+endef
+
+define KernelPackage/drm-display-connector/description
+  Driver for display connectors with support for DDC and hot-plug
+  detection. Most display controllers handle display connectors
+  internally and don't need this driver, but the DRM subsystem is
+  moving towards separating connector handling from display controllers
+  on ARM-based platforms.
+endef
+
+$(eval $(call KernelPackage,drm-display-connector))
+
+
 define KernelPackage/drm-display-helper
   SUBMENU:=$(VIDEO_MENU)
   TITLE:=DRM helpers for display adapters drivers
